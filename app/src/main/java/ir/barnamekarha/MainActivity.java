@@ -63,7 +63,7 @@ public class MainActivity extends Activity {
     String[] p=parts(selectedDate); int y=Integer.parseInt(p[0]),m=Integer.parseInt(p[1]),d=Integer.parseInt(p[2]);
     if(tab==0){header("کارهای "+weekdayNum(selectedDate)+" — "+fa(selectedDate));showForDate(selectedDate);}
     else if(tab==1){
-      String[] g=jalaliToGregorian(y,m,d); Calendar c=new GregorianCalendar(g[0],g[1]-1,g[2]);
+      int[] g=jalaliToGregorian(y,m,d); Calendar c=new GregorianCalendar(g[0],g[1]-1,g[2]);
       while(c.get(Calendar.DAY_OF_WEEK)!=Calendar.SATURDAY)c.add(Calendar.DAY_OF_MONTH,-1);
       header("هفته منتهی به جمعه");
       for(int i=0;i<7;i++){int[] j=gregorianToJalali(c.get(Calendar.YEAR),c.get(Calendar.MONTH)+1,c.get(Calendar.DAY_OF_MONTH));String date=String.format(Locale.US,"%04d/%02d/%02d",j[0],j[1],j[2]);header(weekdayNum(date)+" "+fa(date));showForDate(date);c.add(Calendar.DAY_OF_MONTH,1);}
