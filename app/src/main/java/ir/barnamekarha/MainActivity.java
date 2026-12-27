@@ -80,8 +80,17 @@ public class MainActivity extends Activity {
     while(c.moveToNext()){
       long id=c.getLong(0);String name=c.getString(1);Cursor oc=db.rawQuery("SELECT done FROM occurrences WHERE task_id=? AND date=?",new String[]{String.valueOf(id),date});int done=oc.moveToFirst()?oc.getInt(0):0;oc.close();
       LinearLayout row=new LinearLayout(this);row.setPadding(6,4,6,4);row.setGravity(Gravity.CENTER_VERTICAL);row.setBackgroundColor(done==1?green:Color.WHITE);
-      CheckBox cb=new CheckBox(this);cb.setChecked(done==1);cb.setOnCheckedChangeListener((v,checked)->{db.execSQL("INSERT OR REPLACE INTO occurrences(task_id,date,done) VALUES(?,?,?)",new Object[]{id,date,checked?1:0});row.setBackgroundColor(checked?green:Color.WHITE);t.setTextColor(checked?darkGreen:Color.DKGRAY);});
-      row.addView(cb);TextView t=text(name,16);t.setTextColor(done==1?darkGreen:Color.DKGRAY);row.addView(t,new LinearLayout.LayoutParams(0,-2,1));
+      TextView t=text(name,16);
+CheckBox cb=new CheckBox(this);
+cb.setChecked(done==1);
+cb.setOnCheckedChangeListener((v,checked)->{
+    db.execSQL("INSERT OR REPLACE INTO occurrences(task_id,date,done) VALUES(?,?,?)",
+        new Object[]{id,date,checked?1:0});
+    row.setBackgroundColor(checked?green:Color.WHITE);
+    t.setTextColor(checked?darkGreen:Color.DKGRAY);
+});
+row.addView(cb);
+row.addView(t,new LinearLayout.LayoutParams(0,-2,1));
       Button del=button("حذف");del.setOnClickListener(v->{new AlertDialog.Builder(this).setMessage("این کار از همه تاریخ‌های تکرارشونده حذف شود؟").setPositiveButton("حذف",(a,b)->{db.delete("tasks","id=?",new String[]{String.valueOf(id)});db.delete("occurrences","task_id=?",new String[]{String.valueOf(id)});render();}).setNegativeButton("انصراف",null).show();});row.addView(del);list.addView(row);
     }c.close();
   }
