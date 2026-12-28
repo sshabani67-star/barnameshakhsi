@@ -8,13 +8,17 @@ import android.database.sqlite.*;
 import android.graphics.Color;
 import android.view.*;
 import android.widget.*;
+import android.telephony.*;
+import android.provider.Settings;
+import android.net.Uri;
+import android.os.Build;
 import java.util.*;
 import java.io.*;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 public class MainActivity extends Activity {
-  SQLiteDatabase db; LinearLayout root,list; int tab=0; String selectedDate;
+  SQLiteDatabase db; LinearLayout root,list; int tab=0; String selectedDate; String pendingSmsPhone="";
   final String[] tabs={"روزانه","هفتگی","ماهانه"};
   final String[] states={"جدید","جاری","انجام‌شده"};
   final int[] stateColors={Color.rgb(235,243,255),Color.rgb(255,247,220),Color.rgb(220,244,225)};
@@ -47,7 +51,7 @@ public class MainActivity extends Activity {
     ScrollView sc=new ScrollView(this);list=new LinearLayout(this);list.setOrientation(1);sc.addView(list);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));showTasks();
   }
   void moveDate(int delta){String[] p=parts(selectedDate);int[] g=jalaliToGregorian(Integer.parseInt(p[0]),Integer.parseInt(p[1]),Integer.parseInt(p[2]));Calendar c=new GregorianCalendar(g[0],g[1]-1,g[2]);c.add(Calendar.DAY_OF_MONTH,delta);int[] j=gregorianToJalali(c.get(Calendar.YEAR),c.get(Calendar.MONTH)+1,c.get(Calendar.DAY_OF_MONTH));selectedDate=String.format(Locale.US,"%04d/%02d/%02d",j[0],j[1],j[2]);}
-  void showTasks(){String[] p=parts(selectedDate);int y=Integer.parseInt(p[0]),m=Integer.parseInt(p[1]);if(tab==0){header("کارهای روز "+fa(selectedDate));showForDate(selectedDate);}else if(tab==1){int[] g=jalaliToGregorian(y,m,Integer.parseInt(p[2]));Calendar c=new GregorianCalendar(g[0],g[1]-1,g[2]);while(c.get(Calendar.DAY_OF_WEEK)!=Calendar.SATURDAY)c.add(Calendar.DAY_OF_MONTH,-1);header("برنامه هفتگی");for(int i=0;i<7;i++){int[] j=gregorianToJalali(c.get(Calendar.YEAR),c.get(Calendar.MONTH)+1,c.get(Calendar.DAY_OF_MONTH));String d=String.format(Locale.US,"%04d/%02d/%02d",j[0],j[1],j[2]);header(weekdayNum(d)+" "+fa(d));showForDate(d);c.add(Calendar.DAY_OF_MONTH,1);}}else{header("برنامه ماهانه "+fa(p[0]+"/"+p[1]));int[] first=jalaliToGregorian(y,m,1);Calendar c=new GregorianCalendar(first[0],first[1]-1,first[2]);int days=0;while(true){int[] j=gregorianToJalali(c.get(Calendar.YEAR),c.get(Calendar.MONTH)+1,c.get(Calendar.DAY_OF_MONTH));if(j[0]!=y||j[1]!=m)break;days++;c.add(Calendar.DAY_OF_MONTH,1);}for(int n=1;n<=days;n++){String d=String.format(Locale.US,"%04d/%02d/%02d",y,m,n);header(weekdayNum(d)+" "+fa(d));showForDate(d);}}}
+  void showTasks(){showSmsRecipients();String[] p=parts(selectedDate);int y=Integer.parseInt(p[0]),m=Integer.parseInt(p[1]);if(tab==0){header("کارهای روز "+fa(selectedDate));showForDate(selectedDate);}else if(tab==1){int[] g=jalaliToGregorian(y,m,Integer.parseInt(p[2]));Calendar c=new GregorianCalendar(g[0],g[1]-1,g[2]);while(c.get(Calendar.DAY_OF_WEEK)!=Calendar.SATURDAY)c.add(Calendar.DAY_OF_MONTH,-1);header("برنامه هفتگی");for(int i=0;i<7;i++){int[] j=gregorianToJalali(c.get(Calendar.YEAR),c.get(Calendar.MONTH)+1,c.get(Calendar.DAY_OF_MONTH));String d=String.format(Locale.US,"%04d/%02d/%02d",j[0],j[1],j[2]);header(weekdayNum(d)+" "+fa(d));showForDate(d);c.add(Calendar.DAY_OF_MONTH,1);}}else{header("برنامه ماهانه "+fa(p[0]+"/"+p[1]));int[] first=jalaliToGregorian(y,m,1);Calendar c=new GregorianCalendar(first[0],first[1]-1,first[2]);int days=0;while(true){int[] j=gregorianToJalali(c.get(Calendar.YEAR),c.get(Calendar.MONTH)+1,c.get(Calendar.DAY_OF_MONTH));if(j[0]!=y||j[1]!=m)break;days++;c.add(Calendar.DAY_OF_MONTH,1);}for(int n=1;n<=days;n++){String d=String.format(Locale.US,"%04d/%02d/%02d",y,m,n);header(weekdayNum(d)+" "+fa(d));showForDate(d);}}}
   void showForDate(String date){String wd=weekdayNum(date),md=dayOfMonth(date);String[] status={"جدید","جاری","انجام‌شده"};for(int s=0;s<3;s++){header(status[s]);Cursor c=db.rawQuery("SELECT id,title,responsible,phone FROM tasks WHERE status=? AND ((kind='D' AND day=?) OR (kind='W' AND day=?) OR (kind='M' AND day=?)) ORDER BY id",new String[]{status[s],date,wd,md});while(c.moveToNext())addTaskRow(c.getLong(0),c.getString(1),c.getString(2),c.getString(3),date);c.close();}}
   void addTaskRow(long id,String name,String responsible,String phone,String date){Cursor oc=db.rawQuery("SELECT done,warning FROM occurrences WHERE task_id=? AND date=?",new String[]{""+id,date});int done=0,warning=0;if(oc.moveToFirst()){done=oc.getInt(0);warning=oc.getInt(1);}oc.close();final int savedDone=done, savedWarning=warning;LinearLayout card=new LinearLayout(this);card.setOrientation(1);card.setPadding(6,4,6,4);card.setBackgroundColor(done==1?green:warning==1?Color.rgb(255,249,190):warning==2?Color.rgb(255,220,185):warning==3?Color.rgb(255,205,205):Color.WHITE);LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);CheckBox cb=new CheckBox(this);cb.setChecked(done==1);cb.setOnCheckedChangeListener((v,checked)->{db.execSQL("INSERT OR REPLACE INTO occurrences(task_id,date,done,warning) VALUES(?,?,?,?)",new Object[]{id,date,checked?1:0,savedWarning});render();});line.addView(cb);TextView t=text(name,16);line.addView(t,new LinearLayout.LayoutParams(0,-2,1));Button edit=button("ویرایش");edit.setOnClickListener(v->editTask(id));line.addView(edit);Button del=button("×");del.setOnClickListener(v->new AlertDialog.Builder(this).setMessage("حذف کامل این کار؟").setPositiveButton("حذف",(a,b)->{db.delete("tasks","id=?",new String[]{""+id});db.delete("occurrences","task_id=?",new String[]{""+id});render();}).setNegativeButton("لغو",null).show());line.addView(del);card.addView(line);if(!responsible.isEmpty())card.addView(text("مسئول: "+responsible+(phone.isEmpty()?"":" — "+phone),12));LinearLayout opts=new LinearLayout(this);String[] warnings={"عادی","زرد: هشدار","نارنجی: نزدیک خطر","قرمز: متوقف"};Spinner sp=new Spinner(this);sp.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,warnings));sp.setSelection(warning);sp.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){boolean first=true;public void onItemSelected(android.widget.AdapterView<?> a,View v,int pos,long l){if(first){first=false;return;}db.execSQL("INSERT OR REPLACE INTO occurrences(task_id,date,done,warning) VALUES(?,?,?,?)",new Object[]{id,date,savedDone,pos});render();}public void onNothingSelected(android.widget.AdapterView<?> a){}});opts.addView(text("هشدار:",13));opts.addView(sp);card.addView(opts);list.addView(card);}
   void header(String s){TextView h=text(s,17);h.setTextColor(Color.rgb(20,80,125));list.addView(h);}
@@ -57,4 +61,92 @@ public class MainActivity extends Activity {
   protected void onActivityResult(int r,int code,Intent data){super.onActivityResult(r,code,data);if(r==77&&code==RESULT_OK&&data!=null){try{InputStream in=getContentResolver().openInputStream(data.getData());Workbook wb=new XSSFWorkbook(in);int count=0;for(Sheet sh:wb)for(Row row:sh){if(row.getRowNum()==0)continue;String kind=cell(row,0).trim(),day=cell(row,1).trim(),name=cell(row,2).trim();if(name.isEmpty())continue;String k=kind.contains("روز")||kind.equalsIgnoreCase("D")?"D":kind.contains("هفت")||kind.equalsIgnoreCase("W")?"W":"M";if(k.equals("W"))day=normalizeWeek(day);if(k.equals("D"))day=day.replace('-','/');if(k.equals("M")){try{day=String.format(Locale.US,"%02d",Integer.parseInt(day.replaceAll("[^0-9]","")));}catch(Exception e){continue;}}if(!day.isEmpty()){db.execSQL("INSERT INTO tasks(title,kind,day,status) VALUES(?,?,?,'جدید')",new Object[]{name,k,day});count++;}}wb.close();in.close();new AlertDialog.Builder(this).setMessage(fa(""+count)+" کار وارد شد").setPositiveButton("باشه",null).show();render();}catch(Exception e){new AlertDialog.Builder(this).setMessage("خطا در خواندن اکسل؛ ستون‌ها باید نوع، روز، عنوان باشند.").setPositiveButton("باشه",null).show();}}}
   String cell(Row r,int n){Cell c=r.getCell(n);if(c==null)return "";if(c.getCellType()==CellType.NUMERIC)return String.valueOf((int)c.getNumericCellValue());return c.toString();}
   String normalizeWeek(String s){String[] days={"شنبه","یکشنبه","دوشنبه","سه‌شنبه","چهارشنبه","پنجشنبه","جمعه"};for(String d:days)if(s.contains(d))return d;return s;}
+
+  void showSmsRecipients(){
+    header("ارسال پیامک جداگانه برای هر مسئول");
+    Cursor c=db.rawQuery("SELECT responsible,phone,COUNT(*) FROM tasks WHERE status='جدید' AND phone IS NOT NULL AND TRIM(phone)<>'' GROUP BY phone,responsible ORDER BY responsible",null);
+    boolean any=false;
+    while(c.moveToNext()){
+      any=true;
+      String person=c.getString(0)==null?"بدون نام":c.getString(0).trim();
+      String phone=c.getString(1)==null?"":c.getString(1).trim();
+      int count=c.getInt(2);
+      LinearLayout row=new LinearLayout(this);
+      row.setGravity(Gravity.CENTER_VERTICAL);
+      row.setPadding(6,4,6,4);
+      row.setBackgroundColor(Color.WHITE);
+      TextView info=text(person+"\n"+phone+"  |  "+fa(String.valueOf(count))+" کار جدید",13);
+      row.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+      Button send=button("ارسال پیامک");
+      send.setOnClickListener(v->confirmSendToPerson(phone,person));
+      row.addView(send);
+      list.addView(row);
+    }
+    c.close();
+    if(!any) list.addView(text("مسئولی با کار جدید و شماره موبایل ثبت‌شده وجود ندارد.",13));
+  }
+
+  void confirmSendToPerson(String phone,String person){
+    new AlertDialog.Builder(this)
+      .setTitle("ارسال پیامک برای "+person)
+      .setMessage("فقط کارهای جدید این مسئول به شماره "+phone+" ارسال شود؟")
+      .setPositiveButton("ادامه",(d,w)->{
+        pendingSmsPhone=phone;
+        if(checkSelfPermission(android.Manifest.permission.SEND_SMS)!=android.content.pm.PackageManager.PERMISSION_GRANTED ||
+           checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+          requestPermissions(new String[]{android.Manifest.permission.SEND_SMS,android.Manifest.permission.READ_PHONE_STATE},901);
+        } else chooseSmsSubscriptionAndSend(phone);
+      })
+      .setNegativeButton("انصراف",null).show();
+  }
+
+  @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
+    super.onRequestPermissionsResult(requestCode,permissions,grantResults);
+    if(requestCode==901){
+      boolean ok=true;
+      for(int g:grantResults) if(g!=android.content.pm.PackageManager.PERMISSION_GRANTED) ok=false;
+      if(ok) chooseSmsSubscriptionAndSend(pendingSmsPhone);
+      else new AlertDialog.Builder(this)
+        .setMessage("برای ارسال پیامک، مجوز پیامک و دسترسی به سیم‌کارت لازم است.")
+        .setPositiveButton("باشه",null).show();
+    }
+  }
+
+  void chooseSmsSubscriptionAndSend(String phone){
+    try{
+      SubscriptionManager sm=(SubscriptionManager)getSystemService(TELEPHONY_SUBSCRIPTION_SERVICE);
+      List<SubscriptionInfo> sims=sm.getActiveSubscriptionInfoList();
+      if(sims==null||sims.isEmpty()){
+        new AlertDialog.Builder(this).setMessage("سیم‌کارت فعالی پیدا نشد.")
+          .setPositiveButton("باشه",null).show();
+        return;
+      }
+      String[] labels=new String[sims.size()];
+      int selected=0;
+      for(int i=0;i<sims.size();i++){
+        SubscriptionInfo si=sims.get(i);
+        String carrier=si.getCarrierName()==null?"سیم‌کارت":si.getCarrierName().toString();
+        labels[i]=carrier+" — سیم‌کارت "+(si.getSimSlotIndex()+1);
+        if(carrier.toLowerCase(Locale.ROOT).contains("irancell")||carrier.contains("ایرانسل")) selected=i;
+      }
+      final int[] choice={selected};
+      new AlertDialog.Builder(this)
+        .setTitle("انتخاب سیم‌کارت برای "+phone)
+        .setSingleChoiceItems(labels,selected,(d,w)->choice[0]=w)
+        .setPositiveButton("ارسال پیامک",(d,w)->{
+          int subId=sims.get(choice[0]).getSubscriptionId();
+          int count=SmsSender.sendTasksToPhone(this,subId,phone);
+          String message=count>0
+            ? "پیامک این مسئول برای ارسال به اپراتور تحویل داده شد."
+            : count==0
+              ? "برای این مسئول هیچ کار جدیدی برای ارسال پیدا نشد."
+              : "ارسال پیامک انجام نشد. مجوزها، سیم‌کارت و آنتن‌دهی را بررسی کنید.";
+          new AlertDialog.Builder(this).setMessage(message).setPositiveButton("باشه",(a,b)->render()).show();
+        })
+        .setNegativeButton("انصراف",null).show();
+    }catch(SecurityException e){
+      new AlertDialog.Builder(this).setMessage("دسترسی شناسایی سیم‌کارت داده نشده است.")
+        .setPositiveButton("باشه",null).show();
+    }
+  }
 }
